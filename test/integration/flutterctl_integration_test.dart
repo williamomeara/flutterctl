@@ -1,4 +1,6 @@
 @Tags(['integration'])
+library;
+
 import 'dart:io';
 import 'package:test/test.dart';
 

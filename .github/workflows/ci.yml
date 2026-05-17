@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: Test (${{ matrix.os }}, Flutter ${{ matrix.flutter }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        flutter: [stable, beta]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version-file: test/integration/fixtures/test_app/pubspec.yaml
+          channel: ${{ matrix.flutter }}
+          cache: true
+
+      - name: Install Dart dependencies
+        run: dart pub get
+
+      - name: Analyze
+        run: dart analyze
+
+      - name: Run unit and MCP tests
+        run: dart test test/unit/ test/mcp/ --reporter=expanded
+
+      - name: Build binary
+        run: dart compile exe bin/flutterctl.dart -o flutterctl
+
+      - name: Smoke test binary
+        run: |
+          ./flutterctl --help
+          ./flutterctl inspect --help
+          ./flutterctl mcp-server --help
+
+      - name: Run integration tests (no-device subset)
+        run: dart test test/integration/ --tags integration --reporter=expanded

@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'package:test/test.dart';
 import 'package:flutterctl/src/mcp/server.dart';
 
@@ -26,22 +25,25 @@ void main() {
   test('tools/list returns all 14 expected tools', () async {
     final resp = await dispatch('tools/list');
     final tools = (resp['result']['tools'] as List).map((t) => t['name'] as String).toSet();
-    expect(tools, containsAll([
-      'flutter_start',
-      'flutter_stop',
-      'flutter_reload',
-      'flutter_restart',
-      'flutter_status',
-      'flutter_logs',
-      'flutter_screenshot',
-      'flutter_devtools',
-      'flutter_inspect_widgets',
-      'flutter_inspect_memory',
-      'flutter_inspect_cpu',
-      'flutter_inspect_performance',
-      'flutter_inspect_errors',
-      'flutter_inspect_eval',
-    ]));
+    expect(
+      tools,
+      containsAll([
+        'flutter_start',
+        'flutter_stop',
+        'flutter_reload',
+        'flutter_restart',
+        'flutter_status',
+        'flutter_logs',
+        'flutter_screenshot',
+        'flutter_devtools',
+        'flutter_inspect_widgets',
+        'flutter_inspect_memory',
+        'flutter_inspect_cpu',
+        'flutter_inspect_performance',
+        'flutter_inspect_errors',
+        'flutter_inspect_eval',
+      ]),
+    );
     expect(tools.length, 14);
   });
 

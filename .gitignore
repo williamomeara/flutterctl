@@ -1,3 +1,23 @@
 # https://dart.dev/guides/libraries/private-files
 # Created by `dart pub`
 .dart_tool/
+
+# Dart
+.packages
+build/
+pubspec.lock
+
+# Compiled binary (committed separately for integration tests)
+# flutterctl  <- DO NOT ignore this, we commit the binary
+
+# Test artifacts
+/tmp/
+flutter_screenshot.png
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# macOS
+.DS_Store

@@ -21,7 +21,9 @@ void main() {
 
     test('tail returns last N lines', () {
       final buf = LogBuffer(capacity: 100);
-      for (var i = 0; i < 10; i++) buf.add('line $i');
+      for (var i = 0; i < 10; i++) {
+        buf.add('line $i');
+      }
       expect(buf.tail(3), ['line 7', 'line 8', 'line 9']);
     });
 
