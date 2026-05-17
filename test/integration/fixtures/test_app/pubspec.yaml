@@ -1,0 +1,11 @@
+name: test_app
+description: Minimal Flutter app for flutterctl integration tests.
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.4.0 <4.0.0'
+  flutter: '>=3.22.0'
+
+dependencies:
+  flutter:
+    sdk: flutter

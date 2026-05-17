@@ -1,0 +1,5 @@
+tags:
+  integration:
+    description: >
+      Tests that require a connected Flutter device or simulator.
+      Set FLUTTER_DEVICE to a device/emulator ID before running.
