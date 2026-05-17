@@ -48,6 +48,12 @@ class Manager {
 
     _daemon = await DaemonClient.start(flutterExe, flutterArgs);
 
+    _daemon!.stderrStream
+        .cast<List<int>>()
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .listen((line) => _logBuffer.add('[flutter:stderr] $line'));
+
     _daemon!.events.listen(
       _handleDaemonEvent,
       onDone: () {
@@ -88,7 +94,7 @@ class Manager {
         final wsUri = event.params['wsUri'] as String?;
         if (wsUri != null) {
           _logBuffer.add('[flutterctl] debug port received, connecting VM service: $wsUri');
-          _connectVm(wsUri);
+          unawaited(_connectVm(wsUri));
         }
 
       case 'daemon.logMessage':
@@ -137,7 +143,7 @@ class Manager {
   // ---------------------------------------------------------------------------
 
   Future<SocketResponse> _handleRequest(SocketRequest req) async {
-    if (_state == ManagerState.stopped) {
+    if (_state == ManagerState.stopped || _state == ManagerState.stopping) {
       return SocketResponse(
         id: req.id,
         success: false,

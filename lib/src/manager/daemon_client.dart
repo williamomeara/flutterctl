@@ -83,6 +83,8 @@ class DaemonClient {
 
   Stream<DaemonEvent> get events => _events.stream;
 
+  Stream<List<int>> get stderrStream => _process.stderr;
+
   Future<DaemonResponse> send({
     required String method,
     required Map<String, dynamic> params,
@@ -95,7 +97,7 @@ class DaemonClient {
     return completer.future.timeout(timeout, onTimeout: () {
       _pendingRequests.remove(id);
       throw TimeoutException('Daemon command timed out: $method');
-    });
+    },);
   }
 
   Future<void> kill() async {
