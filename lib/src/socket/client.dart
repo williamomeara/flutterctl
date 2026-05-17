@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:flutterctl/src/exit_codes.dart';
 import 'package:flutterctl/src/socket/protocol.dart';
 import 'package:uuid/uuid.dart';
 
@@ -59,7 +58,7 @@ class SocketClient {
     try {
       return await completer.future.timeout(_timeout, onTimeout: () {
         throw TimeoutException('Timeout waiting for manager response', _timeout);
-      });
+      },);
     } finally {
       await socket.close();
     }

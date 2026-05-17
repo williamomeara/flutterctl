@@ -35,14 +35,16 @@ class SocketServer {
         final response = await handler(request);
         socket.writeln(jsonEncode(response.toJson()));
       } catch (e) {
-        socket.writeln(jsonEncode({
-          'id': 'unknown',
-          'success': false,
-          'error': e.toString(),
-          'exitCode': 4,
-        }));
+        socket.writeln(
+          jsonEncode({
+            'id': 'unknown',
+            'success': false,
+            'error': e.toString(),
+            'exitCode': 4,
+          }),
+        );
       }
-    }, onDone: socket.destroy);
+    }, onDone: socket.destroy,);
   }
 
   Future<void> stop() async {

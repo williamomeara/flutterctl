@@ -10,6 +10,7 @@ import 'package:flutterctl/src/commands/logs.dart';
 import 'package:flutterctl/src/commands/screenshot.dart';
 import 'package:flutterctl/src/commands/inspect.dart';
 import 'package:flutterctl/src/commands/manager_command.dart';
+import 'package:flutterctl/src/commands/mcp_server_command.dart';
 
 void main(List<String> args) async {
   final runner = CommandRunner<void>(
@@ -25,7 +26,8 @@ void main(List<String> args) async {
     ..addCommand(LogsCommand())
     ..addCommand(ScreenshotCommand())
     ..addCommand(InspectCommand())
-    ..addCommand(ManagerCommand()); // internal, hidden
+    ..addCommand(ManagerCommand()) // internal, hidden
+    ..addCommand(McpServerCommand());
 
   try {
     await runner.run(args);
