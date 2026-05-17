@@ -1,10 +1,31 @@
 import 'package:args/command_runner.dart';
+import 'package:flutterctl/src/exit_codes.dart';
+import 'package:flutterctl/src/output.dart';
+import 'package:flutterctl/src/paths.dart';
+import 'package:flutterctl/src/socket/client.dart';
+import 'package:flutterctl/src/socket/protocol.dart';
 
 class ReloadCommand extends Command<void> {
+  @override String get name => 'reload';
+  @override String get description => 'Hot reload the running Flutter app.';
+
+  ReloadCommand() {
+    argParser.addFlag('json', abbr: 'j', negatable: false);
+  }
+
   @override
-  String get name => 'reload';
-  @override
-  String get description => 'Hot reload the running Flutter app.';
-  @override
-  Future<void> run() async {}
+  Future<void> run() async {
+    final out = Output(json: argResults!['json'] as bool);
+    if (!SocketClient.isManagerRunning(ManagerPaths.socketPath)) {
+      out.error('flutterctl is not running. Start it with: flutterctl start', exitCode: ExitCode.managerNotRunning);
+    }
+    final client = SocketClient(socketPath: ManagerPaths.socketPath);
+    final resp = await client.send(CommandType.reload);
+    if (resp.success) {
+      final ms = (resp.data as Map?)?['reloadMs'];
+      out.success('Hot reload complete${ms != null ? ' (${ms}ms)' : ''}.', data: resp.data);
+    } else {
+      out.error(resp.error ?? 'reload failed');
+    }
+  }
 }
