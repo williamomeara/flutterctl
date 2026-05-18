@@ -302,30 +302,96 @@ class Manager {
 
   Future<SocketResponse> _handleScreenshot(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
+    // Try the Flutter-engine screenshot first. Falls back to platform-native
+    // OS screenshot when the VM extension is unsupported on the current
+    // device (iOS reports `screenshot: false` in daemon caps; Android
+    // emulators reject with -32000 on SurfaceTexture rendering).
     try {
       final bytes = await _vm!.screenshot();
       return SocketResponse(
         id: req.id,
         success: true,
         exitCode: ExitCode.success,
-        data: {'base64': base64Encode(bytes)},
+        data: {'base64': base64Encode(bytes), 'source': 'vm_service'},
       );
-    } catch (e) {
-      final msg = e.toString();
-      // Common case: _flutter.screenshot returns -32000 on Android emulators
-      // where the engine renders via SurfaceTexture instead of Surface, or
-      // on devices where rasterisation hasn't produced a frame yet.
-      final hint = msg.contains('Could not capture')
-          ? '$msg\nHint: this VM-service screenshot does not work on Android '
-              'emulators (SurfaceTexture rendering). Use mobile-mcp / adb '
-              'exec-out screencap on Android, or run on a physical iOS device.'
-          : msg;
+    } catch (vmErr) {
+      final vmMsg = vmErr.toString();
+      // Fall back to OS-native screenshot per platform.
+      final fallback = await _osScreenshot();
+      if (fallback != null) {
+        return SocketResponse(
+          id: req.id,
+          success: true,
+          exitCode: ExitCode.success,
+          data: {
+            'base64': base64Encode(fallback),
+            'source': 'os_native',
+            'vmError': vmMsg,
+          },
+        );
+      }
       return SocketResponse(
         id: req.id,
         success: false,
-        error: hint,
+        error:
+            '$vmMsg\nOS-native fallback also failed. On iOS install '
+            '`brew install --cask devicectl` or `npm install -g go-ios`; '
+            'on Android ensure `adb` is on PATH.',
         exitCode: ExitCode.flutterError,
       );
+    }
+  }
+
+  /// OS-native screenshot fallback. Returns PNG bytes or null on failure.
+  /// Used when the Flutter VM-service screenshot extension is unavailable
+  /// (iOS daemon reports unsupported; Android emulator SurfaceTexture).
+  Future<List<int>?> _osScreenshot() async {
+    final devId = _deviceId;
+    if (devId == null) return null;
+    // iOS physical device UDIDs are 40-char alphanumeric or have dashes.
+    // Android device serials are typically shorter and emulator-XXXX.
+    final isIos = devId.length > 20 && !devId.startsWith('emulator-');
+    final tmp = File(
+      '/tmp/flutterctl-shot-${DateTime.now().microsecondsSinceEpoch}.png',
+    );
+    try {
+      if (isIos) {
+        // `xcrun devicectl` is shipped with Xcode 15+; works on iOS 17+ via
+        // CoreDevice. The `idevicescreenshot` libimobiledevice tool would
+        // also work but produces TIFF — devicectl produces PNG natively.
+        final res = await Process.run('xcrun', [
+          'devicectl',
+          'device',
+          'screenshot',
+          '--device',
+          devId,
+          tmp.path,
+        ]);
+        if (res.exitCode != 0) return null;
+      } else {
+        // Android: pipe screencap output back into the host via adb exec-out.
+        final res = await Process.run('adb', [
+          '-s',
+          devId,
+          'exec-out',
+          'screencap',
+          '-p',
+        ]);
+        if (res.exitCode != 0) return null;
+        await tmp.writeAsBytes(
+          res.stdout is List<int>
+              ? res.stdout as List<int>
+              : (res.stdout as String).codeUnits,
+        );
+      }
+      if (!tmp.existsSync()) return null;
+      final bytes = await tmp.readAsBytes();
+      try {
+        await tmp.delete();
+      } catch (_) {}
+      return bytes;
+    } catch (_) {
+      return null;
     }
   }
 

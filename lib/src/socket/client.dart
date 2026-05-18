@@ -6,7 +6,23 @@ import 'package:uuid/uuid.dart';
 
 class SocketClient {
   final String socketPath;
-  static const _timeout = Duration(seconds: 30);
+
+  /// Connecting to the local Unix socket should be near-instant. If it's not,
+  /// the manager is wedged — fail fast.
+  static const _connectTimeout = Duration(seconds: 5);
+
+  /// Request-response timeout. Tuned for the slowest commands we issue:
+  ///   - `getAllocationProfile` on a physical iPhone over USB lockdown tunnel
+  ///     walks every isolate's heap and can take >60s on a large debug app
+  ///     (observed on Eist 2026-05-18 — heap >135 MB / 12k+ members).
+  ///   - `getCpuSamples` over the same tunnel is similarly slow.
+  /// Set via FLUTTERCTL_REQUEST_TIMEOUT (seconds) to override.
+  static final Duration _requestTimeout = Duration(
+    seconds: int.tryParse(
+          Platform.environment['FLUTTERCTL_REQUEST_TIMEOUT'] ?? '',
+        ) ??
+        180,
+  );
   static const _uuid = Uuid();
 
   SocketClient({required this.socketPath});
@@ -19,10 +35,10 @@ class SocketClient {
       InternetAddress(socketPath, type: InternetAddressType.unix),
       0,
     ).timeout(
-      _timeout,
+      _connectTimeout,
       onTimeout: () => throw TimeoutException(
         'Timeout connecting to flutterctl manager',
-        _timeout,
+        _connectTimeout,
       ),
     );
 
@@ -56,9 +72,15 @@ class SocketClient {
     socket.writeln(jsonEncode(request.toJson()));
 
     try {
-      return await completer.future.timeout(_timeout, onTimeout: () {
-        throw TimeoutException('Timeout waiting for manager response', _timeout);
-      },);
+      return await completer.future.timeout(
+        _requestTimeout,
+        onTimeout: () => throw TimeoutException(
+          'Timeout waiting for manager response after '
+          '${_requestTimeout.inSeconds}s. Override via '
+          'FLUTTERCTL_REQUEST_TIMEOUT=<seconds>.',
+          _requestTimeout,
+        ),
+      );
     } finally {
       await socket.close();
     }
