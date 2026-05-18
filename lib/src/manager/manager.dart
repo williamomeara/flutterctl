@@ -85,9 +85,16 @@ class Manager {
 
   void _handleDaemonEvent(DaemonEvent event) {
     switch (event.type) {
+      case 'app.start':
+        // app.start fires during install/launch and carries the deviceId.
+        // app.started fires later (sometimes without deviceId), so we capture
+        // both and keep the first non-null deviceId we see.
+        _appId ??= event.params['appId'] as String?;
+        _deviceId ??= event.params['deviceId'] as String?;
+
       case 'app.started':
-        _appId = event.params['appId'] as String?;
-        _deviceId = event.params['deviceId'] as String?;
+        _appId = event.params['appId'] as String? ?? _appId;
+        _deviceId = event.params['deviceId'] as String? ?? _deviceId;
         _logBuffer.add('[flutterctl] app started: appId=$_appId deviceId=$_deviceId');
 
       case 'app.debugPort':
@@ -295,13 +302,31 @@ class Manager {
 
   Future<SocketResponse> _handleScreenshot(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
-    final bytes = await _vm!.screenshot();
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: {'base64': base64Encode(bytes)},
-    );
+    try {
+      final bytes = await _vm!.screenshot();
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: {'base64': base64Encode(bytes)},
+      );
+    } catch (e) {
+      final msg = e.toString();
+      // Common case: _flutter.screenshot returns -32000 on Android emulators
+      // where the engine renders via SurfaceTexture instead of Surface, or
+      // on devices where rasterisation hasn't produced a frame yet.
+      final hint = msg.contains('Could not capture')
+          ? '$msg\nHint: this VM-service screenshot does not work on Android '
+              'emulators (SurfaceTexture rendering). Use mobile-mcp / adb '
+              'exec-out screencap on Android, or run on a physical iOS device.'
+          : msg;
+      return SocketResponse(
+        id: req.id,
+        success: false,
+        error: hint,
+        exitCode: ExitCode.flutterError,
+      );
+    }
   }
 
   Future<SocketResponse> _handleDevtools(SocketRequest req) async {
@@ -366,13 +391,30 @@ class Manager {
 
   Future<SocketResponse> _handleInspectCpu(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
-    final cpu = await _vm!.getCpuSamples();
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: cpu,
-    );
+    try {
+      final cpu = await _vm!.getCpuSamples();
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: cpu,
+      );
+    } catch (e) {
+      final msg = e.toString();
+      // Debug builds disable the profiler by default. The user must launch
+      // in profile mode to get CPU samples.
+      final hint = msg.contains('Profiler is disabled')
+          ? '$msg\nHint: the Dart profiler is disabled in debug builds. '
+              'Restart with `flutterctl start -- --profile` to enable CPU '
+              'sampling.'
+          : msg;
+      return SocketResponse(
+        id: req.id,
+        success: false,
+        error: hint,
+        exitCode: ExitCode.flutterError,
+      );
+    }
   }
 
   Future<SocketResponse> _handleInspectPerformance(SocketRequest req) async {

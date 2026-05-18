@@ -51,17 +51,16 @@ class McpServer {
       };
 
   Future<void> run() async {
-    stdin
+    final lines = stdin
         .cast<List<int>>()
         .transform(utf8.decoder)
-        .transform(const LineSplitter())
-        .listen(_handleLine);
-
-    // Keep alive until stdin closes
-    await stdin.drain<void>();
+        .transform(const LineSplitter());
+    await for (final line in lines) {
+      await _handleLine(line);
+    }
   }
 
-  void _handleLine(String line) async {
+  Future<void> _handleLine(String line) async {
     if (line.trim().isEmpty) return;
     try {
       final request = jsonDecode(line) as Map<String, dynamic>;

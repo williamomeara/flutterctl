@@ -30,12 +30,20 @@ class VmClient {
     final isolate = await service.getIsolate(isolateId);
     final rootLibId = isolate.rootLib?.id ?? isolateId;
 
-    // Enable structured errors
-    await service.callServiceExtension(
-      'ext.flutter.inspector.structuredErrors',
-      isolateId: isolateId,
-      args: {'enabled': 'true'},
-    );
+    // Enable structured errors — best-effort. The Flutter binding registers
+    // `ext.flutter.inspector.*` extensions after the isolate is runnable but
+    // before user code; if we connect early we may race the registration.
+    // Failing here used to abort the entire VM connection, leaving memory /
+    // CPU / perf inspection broken.
+    try {
+      await service.callServiceExtension(
+        'ext.flutter.inspector.structuredErrors',
+        isolateId: isolateId,
+        args: {'enabled': 'true'},
+      );
+    } catch (_) {
+      // Inspector extension not yet registered — ignore, telemetry still works.
+    }
 
     // Set generous log history size (takes isolateId and size)
     await service.setLogHistorySize(isolateId, 100000);
