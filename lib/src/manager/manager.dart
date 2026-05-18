@@ -306,8 +306,16 @@ class Manager {
     // OS screenshot when the VM extension is unsupported on the current
     // device (iOS reports `screenshot: false` in daemon caps; Android
     // emulators reject with -32000 on SurfaceTexture rendering).
+    //
+    // **Hard timeout on the VM call**: the VM-service WebSocket can wedge
+    // silently when the iPhone's lockdown tunnel hiccups (observed iter 3
+    // on 2026-05-18). Without this timeout, the bare `_vm!.screenshot()`
+    // hangs forever and we never reach the OS fallback. 10s is plenty —
+    // a real Flutter-engine screenshot returns in <1s.
     try {
-      final bytes = await _vm!.screenshot();
+      final bytes = await _vm!.screenshot().timeout(
+        const Duration(seconds: 10),
+      );
       return SocketResponse(
         id: req.id,
         success: true,
@@ -436,32 +444,47 @@ class Manager {
     );
   }
 
+  // Per-call VM service timeout. The WebSocket can wedge silently when the
+  // iOS lockdown tunnel hiccups; without this, the entire manager queue
+  // backs up and `flutterctl stop` itself times out. 90s is more than
+  // enough for the slowest legitimate call (`getAllocationProfile` walking
+  // a ~200 MB heap takes ~30s); past that, the connection is dead.
+  static const _vmCallTimeout = Duration(seconds: 90);
+
   Future<SocketResponse> _handleInspectWidgets(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
-    final tree = await _vm!.getWidgetTree();
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: tree,
-    );
+    try {
+      final tree = await _vm!.getWidgetTree().timeout(_vmCallTimeout);
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: tree,
+      );
+    } on TimeoutException catch (e) {
+      return _vmTimeoutResponse(req, 'getWidgetTree', e);
+    }
   }
 
   Future<SocketResponse> _handleInspectMemory(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
-    final mem = await _vm!.getMemory();
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: mem,
-    );
+    try {
+      final mem = await _vm!.getMemory().timeout(_vmCallTimeout);
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: mem,
+      );
+    } on TimeoutException catch (e) {
+      return _vmTimeoutResponse(req, 'getMemory + getAllocationProfile', e);
+    }
   }
 
   Future<SocketResponse> _handleInspectCpu(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
     try {
-      final cpu = await _vm!.getCpuSamples();
+      final cpu = await _vm!.getCpuSamples().timeout(_vmCallTimeout);
       return SocketResponse(
         id: req.id,
         success: true,
@@ -488,14 +511,35 @@ class Manager {
 
   Future<SocketResponse> _handleInspectPerformance(SocketRequest req) async {
     if (_vm == null) return _vmNotConnected(req);
-    final perf = await _vm!.getPerformance();
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: perf,
-    );
+    try {
+      final perf = await _vm!.getPerformance().timeout(_vmCallTimeout);
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: perf,
+      );
+    } on TimeoutException catch (e) {
+      return _vmTimeoutResponse(req, 'getVMTimeline', e);
+    }
   }
+
+  SocketResponse _vmTimeoutResponse(
+    SocketRequest req,
+    String operation,
+    TimeoutException e,
+  ) =>
+      SocketResponse(
+        id: req.id,
+        success: false,
+        error:
+            'VM service call $operation timed out after '
+            '${_vmCallTimeout.inSeconds}s — the underlying WebSocket is '
+            'likely wedged (common when an iOS lockdown tunnel hiccups). '
+            'Restart with `flutterctl stop && flutterctl start -d <id>`. '
+            '($e)',
+        exitCode: ExitCode.flutterError,
+      );
 
   SocketResponse _handleInspectErrors(SocketRequest req) {
     final errors = _logBuffer
@@ -521,13 +565,17 @@ class Manager {
         exitCode: ExitCode.flutterError,
       );
     }
-    final result = await _vm!.evaluate(expr);
-    return SocketResponse(
-      id: req.id,
-      success: true,
-      exitCode: ExitCode.success,
-      data: {'result': result.toString()},
-    );
+    try {
+      final result = await _vm!.evaluate(expr).timeout(_vmCallTimeout);
+      return SocketResponse(
+        id: req.id,
+        success: true,
+        exitCode: ExitCode.success,
+        data: {'result': result.toString()},
+      );
+    } on TimeoutException catch (e) {
+      return _vmTimeoutResponse(req, 'evaluate($expr)', e);
+    }
   }
 
   // ---------------------------------------------------------------------------
