@@ -334,9 +334,10 @@ class Manager {
         id: req.id,
         success: false,
         error:
-            '$vmMsg\nOS-native fallback also failed. On iOS install '
-            '`brew install --cask devicectl` or `npm install -g go-ios`; '
-            'on Android ensure `adb` is on PATH.',
+            '$vmMsg\nOS-native fallback also failed. On iOS, ensure '
+            '`go-ios` is installed (`npm install -g go-ios`) and the '
+            'tunnel is running (`sudo ios tunnel start`). On Android, '
+            'ensure `adb` is on PATH.',
         exitCode: ExitCode.flutterError,
       );
     }
@@ -356,15 +357,17 @@ class Manager {
     );
     try {
       if (isIos) {
-        // `xcrun devicectl` is shipped with Xcode 15+; works on iOS 17+ via
-        // CoreDevice. The `idevicescreenshot` libimobiledevice tool would
-        // also work but produces TIFF — devicectl produces PNG natively.
-        final res = await Process.run('xcrun', [
-          'devicectl',
-          'device',
+        // `xcrun devicectl device screenshot` does NOT exist as of Xcode 26
+        // — the `device` subcommand has copy/info/install/notification/
+        // orientation only. Use go-ios `ios screenshot` instead (PNG
+        // output, requires the go-ios tunnel to be running).
+        // libimobiledevice's `idevicescreenshot` is a viable fallback but
+        // produces TIFF, which would need conversion.
+        final res = await Process.run('ios', [
           'screenshot',
-          '--device',
+          '--udid',
           devId,
+          '--output',
           tmp.path,
         ]);
         if (res.exitCode != 0) return null;
